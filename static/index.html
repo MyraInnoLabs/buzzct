@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#121214">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Buzzer</title>
+<style>
+  :root {
+    --red: #e3262f; --blue: #1f6fe5; --orange: #f28a14; --green: #25a244; --yellow: #f4d21f;
+    --bg: #121214; --panel: #26262b; --fg: #f2f2f2; --muted: #8a8a90; --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; background: var(--bg); color: var(--fg);
+    font-family: system-ui, -apple-system, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    overscroll-behavior: none; overflow: hidden;
+  }
+  body {
+    display: flex; flex-direction: column;
+    padding: max(12px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .hidden { display: none !important; }
+
+  header { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--muted); font-size: 15px; }
+  header b { color: var(--fg); font-size: 18px; }
+  header .spacer { flex: 1; }
+  #status.off { color: var(--bad); }
+  button.link { background: none; border: 0; color: var(--muted); font: inherit; text-decoration: underline; padding: 8px 0 8px 8px; }
+
+  #choose { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+  #choose h1 { font-size: 24px; text-align: center; margin-bottom: 6px; }
+  #slots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .slot { font: 600 20px system-ui, sans-serif; padding: 20px 8px; border: 0; border-radius: 16px; background: var(--panel); color: var(--fg); }
+  .slot:disabled { opacity: .35; }
+  .slot:disabled::after { content: "ocupado"; display: block; font-size: 14px; font-weight: 400; }
+  #msg { text-align: center; color: var(--bad); min-height: 22px; }
+
+  #pad { flex: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; touch-action: none; }
+  [data-b] { touch-action: none; transition: transform .04s, filter .04s, box-shadow .04s; }
+  #red {
+    flex: 0 0 auto; width: min(78vw, 44vh); aspect-ratio: 1; margin: 6px auto 14px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff6a6f, var(--red) 55%, #9c1118);
+    box-shadow: 0 8px 0 #6e0c11, 0 14px 24px rgba(0, 0, 0, .5);
+  }
+  #red.on { transform: translateY(6px); box-shadow: 0 2px 0 #6e0c11, 0 0 48px rgba(227, 38, 47, .85); }
+  .color { flex: 1; min-height: 44px; border-radius: 14px; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .25); }
+  .color.on { filter: brightness(1.35); transform: scale(.97); box-shadow: none; }
+  #blue { background: var(--blue); }
+  #orange { background: var(--orange); }
+  #green { background: var(--green); }
+  #yellow { background: var(--yellow); }
+</style>
+</head>
+<body>
+  <header>
+    <b id="title">Buzzer</b>
+    <span id="status" class="off">a ligar…</span>
+    <span class="spacer"></span>
+    <button id="switch" class="link hidden" type="button">Trocar</button>
+  </header>
+
+  <section id="choose">
+    <h1>Escolhe o jogador</h1>
+    <div id="slots"></div>
+    <p id="msg"></p>
+  </section>
+
+  <section id="pad" class="hidden">
+    <div id="red" data-b="red"></div>
+    <div id="blue" class="color" data-b="blue"></div>
+    <div id="orange" class="color" data-b="orange"></div>
+    <div id="green" class="color" data-b="green"></div>
+    <div id="yellow" class="color" data-b="yellow"></div>
+  </section>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function stored(storage, key, make) {
+    try {
+      let value = storage.getItem(key);
+      if (!value && make) { value = make(); storage.setItem(key, value); }
+      return value;
+    } catch { return make ? make() : null; }
+  }
+  function store(storage, key, value) {
+    try { value == null ? storage.removeItem(key) : storage.setItem(key, value); } catch {}
+  }
+
+  // Identifica este telemóvel, para poder retomar o jogador depois de uma falha de rede.
+  const cid = stored(localStorage, 'buzz-cid', () => Math.random().toString(36).slice(2));
+  let wanted = Number(stored(sessionStorage, 'buzz-player')) || null;
+  let player = null;
+  let ws = null;
+  let rtt = null;
+
+  function send(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+  }
+
+  function render() {
+    const online = ws && ws.readyState === WebSocket.OPEN;
+    $('choose').classList.toggle('hidden', !!player);
+    $('pad').classList.toggle('hidden', !player);
+    $('switch').classList.toggle('hidden', !player);
+    $('title').textContent = player ? `Jogador ${player}` : 'Buzzer';
+    $('status').classList.toggle('off', !online);
+    $('status').textContent = !online ? 'sem ligação' : rtt == null ? 'ligado' : `${Math.round(rtt)} ms`;
+  }
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => {
+      if (wanted) send({ t: 'join', p: wanted, cid });
+      render();
+    };
+    ws.onmessage = (event) => {
+      const m = JSON.parse(event.data);
+      if (m.t === 'slots') {
+        buildSlots(m.count);
+        document.querySelectorAll('.slot').forEach((el) => {
+          el.disabled = m.taken.includes(Number(el.dataset.p));
+        });
+      } else if (m.t === 'joined') {
+        player = wanted = m.p;
+        store(sessionStorage, 'buzz-player', m.p);
+        $('msg').textContent = '';
+      } else if (m.t === 'left') {
+        player = wanted = null;
+        store(sessionStorage, 'buzz-player', null);
+      } else if (m.t === 'error') {
+        if (!player) { wanted = null; store(sessionStorage, 'buzz-player', null); }
+        $('msg').textContent = m.msg;
+      } else if (m.t === 'pong') {
+        rtt = performance.now() - m.id;
+      }
+      render();
+    };
+    ws.onclose = () => {
+      releaseAll();
+      player = null;
+      rtt = null;
+      render();
+      setTimeout(connect, 1000);
+    };
+  }
+
+  // O servidor diz quantos jogadores há (4 ou 8).
+  function buildSlots(count) {
+    const box = $('slots');
+    if (box.children.length === count) return;
+    box.replaceChildren();
+    for (let p = 1; p <= count; p++) {
+      const el = document.createElement('button');
+      el.className = 'slot';
+      el.type = 'button';
+      el.dataset.p = p;
+      el.textContent = `Jogador ${p}`;
+      el.addEventListener('click', () => {
+        wanted = p;
+        send({ t: 'join', p, cid });
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      });
+      box.append(el);
+    }
+  }
+
+  $('switch').addEventListener('click', () => {
+    releaseAll();
+    send({ t: 'leave' });
+  });
+
+  // Cada botão fica premido enquanto houver pelo menos um dedo em cima dele.
+  const releasers = [];
+  document.querySelectorAll('[data-b]').forEach((el) => {
+    const b = el.dataset.b;
+    const pointers = new Set();
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      el.setPointerCapture?.(e.pointerId);
+      if (pointers.size === 0) {
+        el.classList.add('on');
+        send({ t: 'btn', b, d: 1 });
+        if (b === 'red') navigator.vibrate?.(20);
+      }
+      pointers.add(e.pointerId);
+    });
+    const up = (e) => {
+      if (!pointers.delete(e.pointerId) || pointers.size) return;
+      el.classList.remove('on');
+      send({ t: 'btn', b, d: 0 });
+    };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((type) => el.addEventListener(type, up));
+    releasers.push(() => {
+      if (!pointers.size) return;
+      pointers.clear();
+      el.classList.remove('on');
+      send({ t: 'btn', b, d: 0 });
+    });
+  });
+  function releaseAll() { releasers.forEach((release) => release()); }
+
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  setInterval(() => send({ t: 'ping', id: performance.now() }), 2000);
+
+  render();
+  connect();
+</script>
+</body>
+</html>
