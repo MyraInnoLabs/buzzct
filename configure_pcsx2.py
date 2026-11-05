@@ -28,6 +28,8 @@ JUNIOR_GAMES = {
     "SCUS-97596_ACBAE08C": "Buzz! Junior Jungle Party",
     "SCUS-97597_60E1F7BB": "Buzz! Junior RoboJam",
     "SCES-55210_BE06F4E1": "Buzz! Junior Ace Racers",
+    "SCES-54625_12C7B27E": "Buzz! Junior Monster Rumble",
+    "SCES-54749_869259A9": "Buzz! Junior Dino Den",
 }
 
 
