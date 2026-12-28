@@ -1,0 +1,7 @@
+Põe aqui a BIOS da tua PS2 (um ficheiro .bin, normalmente de 4 MB).
+
+O PCSX2 não arranca sem ela. Tem direitos de autor da Sony, por isso não vem
+com o projeto: tira-a da tua própria consola. Explicação oficial:
+https://pcsx2.net/docs/setup/bios
+
+O Git ignora tudo o que estiver nesta pasta, exceto este ficheiro.

@@ -1,0 +1,7 @@
+Põe aqui os teus jogos Buzz! de PS2, de preferência em .iso. Podes usar subpastas.
+
+Têm direitos de autor, por isso não vêm com o projeto: copia-os dos teus
+próprios discos. Explicação oficial: https://pcsx2.net/docs/setup/discs
+
+O nome do ficheiro ou da pasta deve ter "Buzz", e "Junior" nos Buzz! Junior.
+O Git ignora tudo o que estiver nesta pasta, exceto este ficheiro.

@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 .env
 CONTEXTO.md
+
+# BIOS e jogos têm direitos de autor: nunca vão para o Git.
+bios/*
+!bios/LEIA-ME.txt
+jogos/*
+!jogos/LEIA-ME.txt

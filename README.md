@@ -8,54 +8,53 @@ Cada telemóvel abre uma página na rede local. O `server.py`, a correr no PC, c
 telemóvel ──Wi-Fi──► server.py ──ViGEm──► comandos virtuais ──► PCSX2 ──(Sunshine/Moonlight)──► TV
 ```
 
-## Requisitos
+## O que precisas
 
-- Windows, com o [ViGEm Bus Driver](https://github.com/nefarius/ViGEmBus/releases).
-- Python 3.10 ou mais recente.
-- [PCSX2](https://pcsx2.net/) 2.x.
-- O PC e os telemóveis na mesma rede Wi-Fi, definida como **rede privada** no Windows.
-- **Firefox** nos telemóveis (o Chrome no Android dá `ERR_TOO_MANY_RETRIES` com esta página).
+- Um PC com Windows 10 ou 11 de 64 bits.
+- **A BIOS de uma PS2** (um ficheiro `.bin`) e **os teus jogos Buzz!** (de preferência em `.iso`). Têm direitos de autor, por isso não vêm com o projeto. O PCSX2 explica como os tirar da [tua consola](https://pcsx2.net/docs/setup/bios) e dos [teus discos](https://pcsx2.net/docs/setup/discs).
+- Telemóveis com o **Firefox**, na mesma rede Wi-Fi do PC. O Chrome no Android dá `ERR_TOO_MANY_RETRIES` com esta página.
 
-## Instalação
+O resto (Python, [PCSX2](https://pcsx2.net/), [ViGEm Bus Driver](https://github.com/nefarius/ViGEmBus/releases) e Visual C++) é instalado pelo `instalar.cmd`, se faltar.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-copy .env.example .env
-```
+## Instalar (uma vez)
 
-Ajusta os caminhos no `.env`. Ele não vai para o Git.
+1. Põe o projeto numa pasta com um caminho curto, como `C:\buzzct`. Se for um ZIP, extrai-o primeiro.
+2. Copia a BIOS para a pasta `bios` e os jogos para a pasta `jogos`. O nome do ficheiro ou da pasta do jogo tem de ter "Buzz", e "Junior" nos Buzz! Junior.
+3. Faz duplo clique no **`instalar.cmd`** e aceita os pedidos do Windows. Se aparecer "O Windows protegeu o seu PC", escolhe **Mais informações > Executar mesmo assim**.
 
-Se o Python só tiver autorização da firewall para redes públicas, os telemóveis não chegam à página. Abre só a porta 8765, só na rede local (PowerShell como administrador):
+No fim aparece "Tudo pronto". Se algo falhar, a mensagem diz o que fazer; corre o `instalar.cmd` outra vez e ele continua onde ficou.
 
-```powershell
-New-NetFirewallRule -DisplayName "Buzz (porta 8765)" -Direction Inbound -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet -Action Allow -Profile Private
-```
-
-## Configurar o PCSX2 (uma vez)
-
-Com o PCSX2 fechado:
-
-```powershell
-.venv\Scripts\python configure_pcsx2.py
-```
-
-Este comando faz três coisas:
-- Guarda uma cópia do `PCSX2.ini`.
-- Põe um Buzz Controller na **USB Port 1** (jogadores 1-4) e outro na **USB Port 2** (jogadores 5-8).
-- Cria definições próprias para os **Buzz! Junior**. Esses jogos só leem a USB Port 2, por isso ficam com os jogadores 1-4 nessa porta.
+O instalador:
+- Instala os programas que faltam, a partir das páginas oficiais, e confirma cada ficheiro antes de o instalar.
+- Configura o PCSX2: BIOS, pasta dos jogos e *Buzz Controllers*. Guarda antes uma cópia do `PCSX2.ini`.
+- Abre a porta 8765 na firewall, só para a rede local e só em redes privadas. Se a tua rede estiver como pública, pergunta se a queres passar a privada.
 
 ## Jogar
 
-1. Corre `.venv\Scripts\python server.py`. Aparecem um endereço e um código QR.
-2. Abre o endereço no telemóvel, escolhe um jogador e carrega nos botões. Cada toque aparece no terminal.
-3. Abre o PCSX2 e arranca o jogo. O `server.py` tem de arrancar **antes** do PCSX2, para os comandos ficarem numerados pela ordem dos jogadores.
+1. Faz duplo clique no **`jogar.cmd`** e escolhe o jogo.
+2. Em cada telemóvel, lê o código QR e abre a página no Firefox. Escolhe um jogador.
+3. Quando todos tiverem entrado, carrega em Enter na janela do menu. O jogo abre em ecrã inteiro.
 
-Para experimentar sem criar comandos virtuais, usa `server.py --dry-run`. Nos Buzz! Junior, usa `--players 4`.
+Quando fechas o jogo, fecha também o servidor. Os Buzz! normais aceitam até 8 jogadores e os Buzz! Junior até 4.
+
+Para juntar mais jogos, copia-os para a pasta `jogos`: aparecem no menu.
+
+## Usar outras pastas
+
+Os caminhos estão no `.env`, que o instalador cria e que não vai para o Git. Se já tiveres a BIOS ou os jogos noutro sítio, muda o `BIOS_DIR` ou o `PS2_GAMES_DIR` e corre o `instalar.cmd` outra vez.
+
+## Correr cada parte à mão
+
+```powershell
+.venv\Scripts\python configure_pcsx2.py   # configura o PCSX2 (tem de estar fechado)
+.venv\Scripts\python server.py            # comandos virtuais e página dos telemóveis
+```
+
+O `server.py` tem de arrancar **antes** do PCSX2, para os comandos ficarem numerados pela ordem dos jogadores. Nos Buzz! Junior, usa `--players 4`. Com `--dry-run`, mostra os toques sem criar comandos virtuais.
 
 ## Pelo Sunshine/Moonlight
 
-O `sunshine_buzz.ps1` faz o passo 1 e o passo 3 sozinho. Arranca o `server.py`, mostra o código QR na TV durante 20 segundos (Enter abre o jogo logo) e abre o PCSX2 em ecrã inteiro. Quando o jogo fecha, fecha também o servidor.
+Opcional, para jogar na TV. Faz primeiro a instalação acima. O `sunshine_buzz.ps1` arranca o `server.py`, mostra o código QR na TV durante 20 segundos (Enter abre o jogo logo) e abre o PCSX2 em ecrã inteiro. Quando o jogo fecha, fecha também o servidor.
 
 Cria uma aplicação no Sunshine por jogo:
 
@@ -65,7 +64,7 @@ Cria uma aplicação no Sunshine por jogo:
 | Undo Command | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<pasta do projeto>\sunshine_buzz.ps1" -Stop` |
 | Continue streaming if the application exits quickly | desligado |
 
-O `-Game` aceita um caminho completo, ou relativo ao `PS2_GAMES_DIR` do `.env`. Nos Buzz! Junior, junta `-Players 4`. Para ter mais tempo com o QR no ecrã, junta `-QrSeconds 30`.
+O `-Game` aceita um caminho completo, ou relativo à pasta dos jogos. O número de jogadores é escolhido pelo jogo. Para ter mais tempo com o QR no ecrã, junta `-QrSeconds 30`.
 
 Não ligues nenhum comando ao cliente do Moonlight durante o Buzz!. O Sunshine criaria mais um comando Xbox virtual, e os números dos jogadores ficavam trocados. Teclado e rato podem estar ligados.
 
@@ -89,15 +88,19 @@ O Windows só aceita 4 comandos Xbox, por isso os jogadores 5 a 8 são comandos 
 ## Problemas conhecidos
 
 - **O telemóvel não abre a página.**
-  - Confirma a regra da firewall, mais acima.
+  - Usa o Firefox.
+  - Corre o `instalar.cmd` outra vez: confirma a porta na firewall e se a rede está como privada.
+  - Na firewall do Windows, em **Regras de Entrada**, apaga as regras do Python que estejam a bloquear. Aparecem se alguma vez recusaste o acesso, e ganham à porta aberta.
   - Confirma que o telemóvel está na mesma rede e não na rede de convidados.
   - Desliga qualquer VPN no PC ou no telemóvel.
 - **Jogadores trocados.**
-  - Confirma que não tens comandos ligados ao Moonlight.
+  - Confirma que não tens comandos ligados ao PC nem ao Moonlight.
   - Confirma que o `server.py` arrancou antes do PCSX2.
 - **Um Buzz! Junior só responde ao jogador 5.**
-  - Faltam as definições próprias do jogo. Corre outra vez o `configure_pcsx2.py`.
-  - Se o jogo não estiver na lista `JUNIOR_GAMES`, junta-lhe o serial e o CRC. Aparecem no registo do PCSX2.
+  - Faltam as definições próprias do jogo. Confirma que o nome tem "Junior" e abre-o pelo `jogar.cmd`.
+  - Se for uma imagem comprimida (`.chd`, `.cso`), usa a versão `.iso`. Ou junta o serial e o CRC, que aparecem no registo do PCSX2, à lista `JUNIOR_GAMES` do `games.py`, e corre o `configure_pcsx2.py`.
+- **O jogo não aparece no menu.**
+  - O nome do ficheiro ou da pasta tem de ter "Buzz".
 - **Um botão do PCSX2 ficou com a tecla errada.**
   - Clica nele com o botão direito para o limpar.
   - Ou corre outra vez o `configure_pcsx2.py`.
