@@ -260,9 +260,9 @@ def main():
         except Exception as exc:
             print(f"Não foi possível criar os comandos virtuais: {exc}")
             if getattr(exc, "winerror", None) == 206:
-                print("O caminho da pasta é demasiado comprido. Move o buzz-web para, por exemplo, C:\\buzz-web.")
+                print("O caminho da pasta é demasiado comprido. Move o projeto para, por exemplo, C:\\buzzct.")
             else:
-                print("Confirma que o ViGEm Bus Driver está instalado, ou corre com --dry-run.")
+                print("Corre o instalar.cmd para instalar o ViGEm Bus Driver, ou usa --dry-run.")
             sys.exit(1)
 
     app = web.Application()

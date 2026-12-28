@@ -1,11 +1,16 @@
-"""Configura os Buzz Controllers do PCSX2 para os comandos virtuais do server.py.
+"""Prepara o PCSX2 para jogar Buzz! com os comandos virtuais do server.py.
 
-USB Port 1: jogadores 1-4 (SDL-0 a SDL-3). USB Port 2: jogadores 5-8 (SDL-4 a SDL-7),
-necessária para o modo de 5 a 8 jogadores. Escreve no PCSX2.ini (com o PCSX2
-fechado) e guarda uma cópia antes.
-Os Buzz! Junior só leem os buzzers da USB Port 2, por isso ficam com definições
-próprias (gamesettings): só a USB Port 2, com os jogadores 1-4.
+- Buzz Controllers: USB Port 1 com os jogadores 1-4 (SDL-0 a SDL-3) e USB Port 2
+  com os jogadores 5-8 (SDL-4 a SDL-7).
+- BIOS: se o PCSX2 ainda não tiver uma válida, usa a da pasta BIOS_DIR.
+- Jogos: junta a pasta PS2_GAMES_DIR à lista de jogos.
+- Os Buzz! Junior só leem os buzzers da USB Port 2, por isso ficam com definições
+  próprias (gamesettings): só a USB Port 2, com os jogadores 1-4.
+
+Escreve no PCSX2.ini (com o PCSX2 fechado) e guarda uma cópia antes. Numa
+instalação nova, cria primeiro as definições de origem do PCSX2.
 Uso: python configure_pcsx2.py [--players 4|8] [caminho\\para\\PCSX2.ini]
+     python configure_pcsx2.py --junior-game <imagem>   (só as definições desse jogo)
 """
 
 import argparse
@@ -15,6 +20,9 @@ import sys
 import time
 from pathlib import Path
 
+import games
+import settings
+
 # Botão do buzzer -> botão SDL (A/Cruz, X/Quadrado, Y/Triângulo, B/Círculo, RB/R1).
 SDL_BUTTONS = {
     "Red": "FaceSouth",
@@ -23,27 +31,11 @@ SDL_BUTTONS = {
     "Green": "FaceEast",
     "Yellow": "RightShoulder",
 }
-# Ficheiros de definições por jogo do PCSX2: <serial>_<CRC>.ini.
-JUNIOR_GAMES = {
-    "SCUS-97596_ACBAE08C": "Buzz! Junior Jungle Party",
-    "SCUS-97597_60E1F7BB": "Buzz! Junior RoboJam",
-    "SCES-55210_BE06F4E1": "Buzz! Junior Ace Racers",
-    "SCES-54625_12C7B27E": "Buzz! Junior Monster Rumble",
-    "SCES-54749_869259A9": "Buzz! Junior Dino Den",
-}
-
-
-def default_ini():
-    for docs in (Path.home() / "Documents", Path.home() / "OneDrive" / "Documents"):
-        ini = docs / "PCSX2" / "inis" / "PCSX2.ini"
-        if ini.exists():
-            return ini
-    return None
 
 
 def pcsx2_running():
     out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq pcsx2-qt.exe"], capture_output=True, text=True).stdout
-    return "pcsx2-qt.exe" in out.lower()
+    return "pcsx2-qt.exe" in (out or "").lower()
 
 
 def buzz_section(first_sdl):
@@ -79,7 +71,53 @@ def get_section(lines, name):
     return [line for line in lines[start + 1:end] if line.strip()]
 
 
-def write_junior_settings(ini, lines):
+def get_values(lines, section, key):
+    pairs = (line.partition("=") for line in get_section(lines, section))
+    return [value.strip() for name, _, value in pairs if name.strip() == key]
+
+
+def set_value(lines, section, key, value):
+    body = [line for line in get_section(lines, section) if line.partition("=")[0].strip() != key]
+    replace_section(lines, section, body + [f"{key} = {value}"])
+
+
+def is_bios(path):
+    """Uma BIOS de PS2 tem a tabela ROMDIR, com RESET e ROMVER, perto do início."""
+    if not path.is_file() or not 1 << 20 <= path.stat().st_size <= 64 << 20:
+        return False
+    with open(path, "rb") as f:
+        head = f.read(1 << 20)
+    return b"RESET\0" in head and b"ROMVER\0" in head
+
+
+def find_bios(folder):
+    return sorted(p for p in folder.glob("*") if is_bios(p)) if folder.is_dir() else []
+
+
+def current_bios(lines, data_dir):
+    """Nome da BIOS que o PCSX2 já usa, ou None se não tiver uma válida."""
+    folder = (get_values(lines, "Folders", "Bios") or ["bios"])[0]
+    name = (get_values(lines, "Filenames", "BIOS") or [""])[0]
+    return name if name and is_bios(data_dir / folder / name) else None
+
+
+def configure_bios(lines, data_dir, bios_dir):
+    """Mantém a BIOS que o PCSX2 já usa; sem uma válida, escolhe a da pasta BIOS_DIR."""
+    name = current_bios(lines, data_dir)
+    if name:
+        print(f"BIOS: o PCSX2 já usa {name}")
+        return
+    found = find_bios(bios_dir)
+    if not found:
+        sys.exit(f"Não encontrei nenhuma BIOS de PS2 em {bios_dir}. Copia para lá a tua e corre isto outra vez.")
+    set_value(lines, "Folders", "Bios", bios_dir)
+    set_value(lines, "Filenames", "BIOS", found[0].name)
+    print(f"BIOS: {found[0]}")
+    if len(found) > 1:
+        print("  Há mais do que uma; para trocar, usa Settings > BIOS no PCSX2.")
+
+
+def write_junior_settings(data_dir, lines, game_ids):
     """Comandos próprios para os Buzz! Junior: só a USB Port 2, com os jogadores 1-4.
 
     Com UseGameSettingsForController o PCSX2 ignora todos os comandos globais
@@ -89,26 +127,55 @@ def write_junior_settings(ini, lines):
     for name in ("InputSources", "Hotkeys"):
         body += [f"[{name}]"] + get_section(lines, name) + [""]
     body += ["[USB1]", "Type = None", "", "[USB2]"] + buzz_section(0)
-    folder = ini.parent.parent / "gamesettings"
+    folder = data_dir / "gamesettings"
     folder.mkdir(exist_ok=True)
-    for file, title in JUNIOR_GAMES.items():
-        (folder / f"{file}.ini").write_text("\n".join(body) + "\n", encoding="utf-8")
-        print(f"{title}: só a USB Port 2, jogadores 1-4 ({folder / file}.ini)")
+    for game_id, title in game_ids.items():
+        (folder / f"{game_id}.ini").write_text("\n".join(body) + "\n", encoding="utf-8")
+        print(f"{title}: só a USB Port 2, jogadores 1-4 ({folder / game_id}.ini)")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Configura os Buzz Controllers do PCSX2.")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    parser = argparse.ArgumentParser(description="Prepara o PCSX2 para o Buzz!.")
     parser.add_argument("--players", type=int, choices=(4, 8), default=8)
+    parser.add_argument("--junior-game", type=Path, help="cria só as definições deste Buzz! Junior, se faltarem")
+    parser.add_argument("--check-bios", action="store_true", help="só confirma se há uma BIOS (código 0 ou 1)")
     parser.add_argument("ini", nargs="?", type=Path)
     args = parser.parse_args()
 
-    ini = args.ini or default_ini()
-    if not ini or not ini.exists():
-        sys.exit("Não encontrei o PCSX2.ini. Abre o PCSX2 uma vez, ou indica o caminho do ficheiro.")
+    config = settings.load()
+    ini = args.ini or settings.pcsx2_data_dir(config["PCSX2_EXE"]) / "inis" / "PCSX2.ini"
+    data_dir = ini.parent.parent
+
+    if args.check_bios:
+        lines = ini.read_text(encoding="utf-8-sig").splitlines() if ini.exists() else []
+        sys.exit(0 if current_bios(lines, data_dir) or find_bios(config["BIOS_DIR"]) else 1)
+
+    if args.junior_game:
+        game = games.describe(args.junior_game)
+        if game["id"] and ini.exists() and not (data_dir / "gamesettings" / f"{game['id']}.ini").exists():
+            lines = ini.read_text(encoding="utf-8-sig").splitlines()
+            write_junior_settings(data_dir, lines, {game["id"]: game["title"]})
+        return
+
     if pcsx2_running():
         sys.exit("Fecha o PCSX2 primeiro: ao sair, ele grava as definições por cima desta alteração.")
+    if not ini.exists() and not args.ini and config["PCSX2_EXE"].exists():
+        print("Primeira utilização do PCSX2: a criar as definições de origem...")
+        subprocess.run([str(config["PCSX2_EXE"]), "-testconfig"], timeout=60)
+    if not ini.exists():
+        sys.exit(f"Não encontrei o {ini}. Confirma o PCSX2_EXE no .env, ou indica o caminho do PCSX2.ini.")
 
     lines = ini.read_text(encoding="utf-8-sig").splitlines()
+    configure_bios(lines, data_dir, config["BIOS_DIR"])
+    # Com a BIOS escolhida, o assistente inicial já não faz falta e taparia o jogo.
+    set_value(lines, "UI", "SetupWizardIncomplete", "false")
+    set_value(lines, "InputSources", "SDL", "true")
+    games_dir = config["PS2_GAMES_DIR"]
+    known = {Path(value) for value in get_values(lines, "GameList", "RecursivePaths")}
+    if games_dir.is_dir() and games_dir not in known:
+        replace_section(lines, "GameList", get_section(lines, "GameList") + [f"RecursivePaths = {games_dir}"])
     replace_section(lines, "USB1", buzz_section(0))
     if args.players == 8:
         replace_section(lines, "USB2", buzz_section(4))
@@ -119,7 +186,14 @@ def main():
     ports = "USB Port 1 e 2" if args.players == 8 else "USB Port 1"
     print(f"Buzz Controller configurado na {ports} em {ini}")
     print(f"Cópia do ficheiro anterior: {backup}")
-    write_junior_settings(ini, lines)
+
+    juniors = dict(games.JUNIOR_GAMES)
+    for game in games.find_games(games_dir):
+        if game["junior"] and game["id"]:
+            juniors.setdefault(game["id"], game["title"])
+        elif game["junior"]:
+            print(f"Aviso: não consegui ler {game['path']}. Se só responder ao jogador 5, usa a versão .iso.")
+    write_junior_settings(data_dir, lines, juniors)
 
 
 if __name__ == "__main__":
